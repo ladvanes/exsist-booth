@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>EXSIST Photobooth</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Modak&display=swap" rel="stylesheet">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+    
+    <style>
+        :root {
+            --ruby-pink: #E0115F;
+            --cultured-grey: #F5F5F5;
+            --black: #121212;
+            --white: #FFFFFF;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100dvh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            -webkit-text-size-adjust: 100%;
+        }
+
+        body {
+            background-color: var(--cultured-grey);
+            background-image: radial-gradient(var(--ruby-pink) 0.5px, transparent 0.5px);
+            background-size: 30px 30px;
+            color: var(--black);
+            font-family: 'Arial', sans-serif;
+            font-weight: 500;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-transform: lowercase;
+            letter-spacing: -0.01em; 
+            position: relative;
+        }
+
+        body::before {
+            content: " ";
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.05) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.02), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.02));
+            background-size: 100% 4px, 3px 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .screen { display: none; text-align: center; width: 100%; flex-direction: column; align-items: center; z-index: 10; }
+        .active { display: flex !important; animation: fadeIn 0.8s ease; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+        @keyframes float { 0% { transform: translateY(0px); } 50% { transform: translateY(-10px); } 100% { transform: translateY(0px); } }
+
+        h1.main-title { 
+            font-family: 'Modak', system-ui, sans-serif;
+            font-size: 11rem; 
+            font-weight: 400; 
+            margin: 0; 
+            letter-spacing: 0.02em; 
+            line-height: 0.95;       
+            animation: float 5s ease-in-out infinite; 
+            text-transform: uppercase;
+        }
+
+        .btn {
+            background-color: var(--ruby-pink);
+            color: var(--white);
+            font-family: 'Arial', sans-serif;
+            font-size: 1.6rem;
+            font-weight: 500; 
+            padding: 16px 48px;
+            border: none;
+            cursor: pointer;
+            border-radius: 50px; 
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            margin: 10px;
+            box-shadow: 0 8px 0px rgba(0, 0, 0, 0.15);
+            letter-spacing: -0.01em; 
+        }
+        .btn:hover { 
+            background-color: var(--black); 
+            transform: translateY(-3px); 
+            box-shadow: 0 12px 0px rgba(0, 0, 0, 0.2);
+        }
+        .btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 4px 0px rgba(0, 0, 0, 0.15);
+        }
+
+        .mode-container { display: flex; gap: 25px; margin-top: 30px; }
+        .mode-card {
+            background: var(--white);
+            border: 2px solid var(--black);
+            padding: 30px;
+            border-radius: 25px; 
+            width: 220px;
+            cursor: pointer;
+            transition: 0.3s;
+            box-shadow: 8px 8px 0px var(--ruby-pink);
+        }
+        .mode-card:hover { transform: translateY(-10px); box-shadow: 12px 12px 0px var(--black); }
+        
+        .mode-card h3 {
+            font-family: 'Modak', system-ui, sans-serif;
+            font-size: 2.6rem;
+            margin: 0 0 4px 0;
+            line-height: 1;
+        }
+        .mode-card p {
+            font-family: 'Arial', sans-serif;
+            font-weight: 500;
+            font-size: 1.1rem;
+            margin: 0;
+            opacity: 0.85;
+            letter-spacing: -0.01em;
+        }
+
+        /* LIVE CAMERA ELEMENT RULES */
+        .video-container {
+            position: relative;
+            width: 720px;
+            height: 540px;
+            background: var(--black);
+            border-radius: 25px; 
+            overflow: hidden;
+            border: 4px solid var(--black);
+            box-shadow: 20px 20px 0px var(--ruby-pink);
+        }
+        /* Keep these targets strictly mapped only to the booth camera preview */
+        .video-container video, .video-container canvas { 
+            position: absolute; 
+            top: 0; 
+            left: 0; 
+            transform: scaleX(-1); 
+            width: 100%; 
+            height: 100%; 
+            object-fit: cover; 
+        }
+
+        .countdown { font-family: 'Modak', system-ui, sans-serif; font-size: 8rem; color: var(--ruby-pink); position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 120; text-shadow: 4px 4px 0px var(--black); }
+
+        .feedback-overlay {
+            position: absolute;
+            bottom: 20px; left: 50%;
+            transform: translateX(-50%);
+            background: rgba(18, 16, 16, 0.85);
+            color: var(--white);
+            padding: 12px 28px;
+            border: 2px solid var(--ruby-pink);
+            border-radius: 30px;
+            font-size: 1.2rem;
+            font-weight: 500; 
+            letter-spacing: -0.01em;
+            z-index: 110;
+            white-space: nowrap;
+            pointer-events: none;
+            display: none;
+        }
+
+        .pressure-bar-container {
+            position: absolute;
+            top: 20px; left: 50%;
+            transform: translateX(-50%);
+            width: 400px;
+            height: 12px;
+            background: rgba(18, 16, 16, 0.4);
+            border: 2px solid var(--black);
+            border-radius: 10px;
+            z-index: 130;
+            overflow: hidden;
+            display: none;
+        }
+        .pressure-fill {
+            width: 0%;
+            height: 100%;
+            background: var(--ruby-pink);
+            transition: width 0.1s linear;
+        }
+
+        /* CAPTURED RESULT PAGE SCREEN WRAPPERS */
+        .results-wrapper {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 40px;
+            margin-top: 20px;
+        }
+
+        .receipt-ticket {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: var(--white);
+            padding: 15px;
+            border: 2px solid var(--black);
+            box-shadow: 10px 10px 0px var(--black);
+            width: 420px;
+        }
+        
+        #captured-image { 
+            width: 100%; 
+            height: auto; 
+            display: block; 
+            -webkit-touch-callout: none;
+            user-select: none;
+        }
+        
+        .receipt-footer {
+            width: 100%;
+            margin-top: 15px;
+            text-align: center;
+            color: var(--black);
+        }
+        .receipt-footer .brand {
+            font-family: 'Modak', system-ui, sans-serif;
+            font-size: 3rem;
+            text-transform: uppercase;
+            margin: 0;
+            line-height: 1;
+        }
+        .receipt-footer .timestamp {
+            font-family: 'Arial', sans-serif;
+            font-weight: 500; 
+            font-size: 0.95rem;
+            margin-top: 6px;
+            letter-spacing: 0.02em; 
+            opacity: 0.9;
+        }
+
+        /* FIXED QR CARD CONTAINER AND FORCED RESET RULES */
+        .qr-card {
+            background: var(--white);
+            border: 2px solid var(--black);
+            border-radius: 25px;
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 10px 10px 0px var(--ruby-pink);
+            width: 200px;
+        }
+        .qr-card h4 { 
+            font-family: 'Modak', system-ui, sans-serif; 
+            font-size: 2rem; 
+            margin: 0 0 10px 0; 
+            color: var(--black); 
+            text-transform: lowercase; 
+        }
+        #qrcode-box { 
+            background: var(--white); 
+            padding: 10px; 
+            border: 1px solid #ddd; 
+            border-radius: 12px; 
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        /* This prevents the QR canvas from applying the booth camera layout tricks! */
+        #qrcode-box canvas {
+            position: relative !important;
+            transform: none !important;
+            width: 150px !important;
+            height: 150px !important;
+            display: block !important;
+            object-fit: contain;
+        }
+
+        .qr-card p { 
+            font-family: 'Arial', sans-serif; 
+            font-size: 0.85rem; 
+            margin: 0; 
+            color: var(--black); 
+            opacity: 0.8; 
+            text-align: center;
+        }
+    </style>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose"></script>
+</head>
+<body>
+
+    <div id="home-screen" class="screen active">
+        <h1 class="main-title">EXSIST</h1>
+        <button class="btn" style="margin-top: 40px;" onclick="initAudioAndStart()">click to snap!</button>
+    </div>
+
+    <div id="mode-screen" class="screen">
+        <h1 class="main-title" style="font-size: 6.5rem; animation: none;">CHOOSE</h1>
+        <div class="mode-container">
+            <div class="mode-card" onclick="selectMode('hug')">
+                <h3>the hug</h3>
+                <p>get close.</p>
+            </div>
+            <div class="mode-card" onclick="selectMode('heart')">
+                <h3>the heart</h3>
+                <p>hand heart.</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="booth-screen" class="screen">
+        <div class="video-container">
+            <div class="pressure-bar-container" id="pressure-box">
+                <div class="pressure-fill" id="pressure-meter"></div>
+            </div>
+            <div class="countdown" id="timer"></div>
+            <div class="feedback-overlay" id="feedback">connecting to camera...</div>
+            <video id="input_video" autoplay loop muted playsinline hidden></video>
+            <canvas id="output_canvas" width="720" height="540"></canvas>
+        </div>
+    </div>
+
+    <div id="result-screen" class="screen">
+        <h1 class="main-title" style="font-size: 6.5rem; animation: none;">CAPTURED</h1>
+        
+        <div class="results-wrapper">
+            <div class="receipt-ticket">
+                <img id="captured-image" src="" alt="photobooth capture">
+                <div class="receipt-footer">
+                    <div class="brand">EXSIST</div>
+                    <div class="timestamp" id="print-time">00.00.00 // 00:00</div>
+                </div>
+            </div>
+
+            <div class="qr-card">
+                <h4>scan to save!</h4>
+                <div id="qrcode-box"></div>
+                <p id="qr-status-text">generating qr...</p>
+            </div>
+        </div>
+
+        <div style="margin-top: 25px;">
+            <p id="print-status-text" style="font-family: 'Arial'; font-size: 1.2rem; color: var(--ruby-pink); margin-bottom: 12px; font-weight: 600;">
+                发送中... processing your ticket!
+            </p>
+            <button class="btn" style="background-color: var(--black);" onclick="resetBooth()">take another!</button>
+        </div>
+    </div>
+
+    <script>
+        const sounds = {
+            click: new Audio('https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3'),
+            bgm: new Audio('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3'), 
+            btn: new Audio('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3')
+        };
+        sounds.bgm.loop = true;
+        sounds.bgm.volume = 0.4;
+
+        const videoElement = document.getElementById('input_video');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const timerDisplay = document.getElementById('timer');
+        const feedbackDisplay = document.getElementById('feedback');
+        const capturedImg = document.getElementById('captured-image');
+        const printTimeDisplay = document.getElementById('print-time');
+        const printStatusText = document.getElementById('print-status-text');
+        const qrStatusText = document.getElementById('qr-status-text');
+        const qrCodeBox = document.getElementById('qrcode-box');
+        
+        const pressureBox = document.getElementById('pressure-box');
+        const pressureMeter = document.getElementById('pressure-meter');
+
+        let currentMode = '';
+        let isBoothActive = false;
+        let photoTaken = false;
+        let audioInitialized = false;
+        let streamActive = null;
+        let poseInstance = null;
+        let animationFrameId = null;
+
+        let poseMatchStartTime = null; 
+        const REQUIRED_HOLD_DURATION = 1500; 
+
+        function initAudioAndStart() {
+            if (!audioInitialized) {
+                sounds.bgm.play().catch(e => console.log("Audio primed"));
+                audioInitialized = true;
+            }
+            navigateTo('mode-screen');
+        }
+
+        function navigateTo(id) {
+            sounds.btn.play();
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            
+            window.scrollTo(0, 0);
+            document.documentElement.style.height = '100dvh';
+            document.body.style.height = '100dvh';
+        }
+
+        function selectMode(mode) {
+            currentMode = mode;
+            photoTaken = false;
+            isBoothActive = false;
+            poseMatchStartTime = null;
+            pressureBox.style.display = "none";
+            pressureMeter.style.width = "0%";
+            feedbackDisplay.style.display = "block";
+            feedbackDisplay.innerText = "connecting to camera...";
+            navigateTo('booth-screen');
+            startBooth();
+        }
+
+        async function startBooth() {
+            try {
+                if (!poseInstance) {
+                    poseInstance = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
+                    poseInstance.setOptions({ modelComplexity: 1, minDetectionConfidence: 0.4, minTrackingConfidence: 0.4 });
+                    poseInstance.onResults(onResults);
+                }
+
+                if (!streamActive) {
+                    streamActive = await navigator.mediaDevices.getUserMedia({
+                        video: { width: 720, height: 540, facingMode: "user" },
+                        audio: false
+                    });
+                    videoElement.srcObject = streamActive;
+                }
+
+                videoElement.onloadedmetadata = () => {
+                    videoElement.play();
+                    processVideoFrame();
+                };
+
+                feedbackDisplay.innerText = "get ready!";
+                setTimeout(() => startCountdown(3), 1000);
+            } catch (err) {
+                console.error("Camera Pipeline Failure:", err);
+                feedbackDisplay.innerText = "camera access blocked.";
+            }
+        }
+
+        function processVideoFrame() {
+            if (!photoTaken && streamActive) {
+                poseInstance.send({ image: videoElement }).then(() => {
+                    animationFrameId = requestAnimationFrame(processVideoFrame);
+                }).catch(err => {
+                    animationFrameId = requestAnimationFrame(processVideoFrame);
+                });
+            }
+        }
+
+        function startCountdown(seconds) {
+            let count = seconds;
+            timerDisplay.innerText = count;
+            try { window.speechSynthesis.speak(new SpeechSynthesisUtterance(count.toString())); } catch(e){}
+
+            const interval = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    timerDisplay.innerText = count;
+                    try { window.speechSynthesis.speak(new SpeechSynthesisUtterance(count.toString())); } catch(e){}
+                } else {
+                    clearInterval(interval);
+                    timerDisplay.innerText = "";
+                    feedbackDisplay.innerText = currentMode === 'hug' ? "squish your shoulders together close!" : "make a heart or finger heart!";
+                    isBoothActive = true;
+                    pressureBox.style.display = "block";
+                }
+            }, 1000);
+        }
+
+        function onResults(results) {
+            if (photoTaken || !streamActive) return;
+
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            if (results.poseLandmarks && isBoothActive) {
+                const lm = results.poseLandmarks;
+                let frameDetected = false;
+
+                const nose = lm[0];
+                const leftShoulder = lm[11];
+                const rightShoulder = lm[12];
+                const leftWrist = lm[15];
+                const rightWrist = lm[16];
+
+                if (leftShoulder && rightShoulder && leftWrist && rightWrist && nose) {
+                    const shoulderSpan = Math.abs(leftShoulder.x - rightShoulder.x);
+
+                    if (currentMode === 'hug') {
+                        const tightShoulders = shoulderSpan < 0.28; 
+                        const leftCrossOver = Math.abs(leftWrist.x - rightShoulder.x) < 0.18;
+                        const rightCrossOver = Math.abs(rightWrist.x - leftShoulder.x) < 0.18;
+
+                        if (tightShoulders || leftCrossOver || rightCrossOver) {
+                            frameDetected = true;
+                        } else {
+                            feedbackDisplay.innerText = "get closer! lean or squish your shoulders together!";
+                        }
+                    } 
+                    else if (currentMode === 'heart') {
+                        const wristDistance = Math.sqrt(Math.pow(leftWrist.x - rightWrist.x, 2) + Math.pow(leftWrist.y - rightWrist.y, 2));
+                        const handsFormingCenter = wristDistance < 0.22; 
+                        const handsAtChestLevel = leftWrist.y > nose.y && rightWrist.y > nose.y && leftWrist.y < (leftShoulder.y + 0.45);
+
+                        const leftHandToFace = Math.sqrt(Math.pow(leftWrist.x - nose.x, 2) + Math.pow(leftWrist.y - nose.y, 2)) < 0.25;
+                        const rightHandToFace = Math.sqrt(Math.pow(rightWrist.x - nose.x, 2) + Math.pow(rightWrist.y - nose.y, 2)) < 0.25;
+                        const fingerHeartIntent = (leftHandToFace || rightHandToFace) && (leftWrist.y > nose.y - 0.1 || rightWrist.y > nose.y - 0.1);
+
+                        if ((handsFormingCenter && handsAtChestLevel) || fingerHeartIntent) {
+                            frameDetected = true;
+                        } else {
+                            feedbackDisplay.innerText = "bring your hands up and show your heart clearly!";
+                        }
+                    }
+                }
+
+                if (frameDetected) {
+                    const currentTime = Date.now();
+                    if (poseMatchStartTime === null) {
+                        poseMatchStartTime = currentTime;
+                    }
+
+                    const elapsed = currentTime - poseMatchStartTime;
+                    const percentComplete = Math.min(100, Math.floor((elapsed / REQUIRED_HOLD_DURATION) * 100));
+                    
+                    pressureMeter.style.width = `${percentComplete}%`;
+                    feedbackDisplay.innerText = `HOLD IT! MATCHING... ${percentComplete}%`;
+
+                    if (elapsed >= REQUIRED_HOLD_DURATION) {
+                        pressureBox.style.display = "none";
+                        feedbackDisplay.style.display = "none";
+                        takePhoto();
+                    }
+                } else {
+                    poseMatchStartTime = null;
+                    pressureMeter.style.width = "0%";
+                }
+            }
+            canvasCtx.restore();
+        }
+
+        function updateTimestamp() {
+            const now = new Date();
+            const year = now.getFullYear().toString().slice(-2);
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            
+            printTimeDisplay.innerText = `${year}.${month}.${day} // ${hours}:${minutes}`;
+        }
+
+        function takePhoto() {
+            if (photoTaken) return;
+            photoTaken = true;
+            isBoothActive = false;
+            
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            sounds.click.play();
+            
+            const tempCanvas = document.createElement('canvas');
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCanvas.width = canvasElement.width;
+            tempCanvas.height = canvasElement.height;
+            
+            tempCtx.drawImage(canvasElement, 0, 0);
+            
+            const imgData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+            const data = imgData.data;
+            
+            // Apply original working black & white high contrast matrix adjustment
+            for (let i = 0; i < data.length; i += 4) {
+                let r = data[i]; let g = data[i+1]; let b = data[i+2];
+                let v = (0.2126 * r + 0.7152 * g + 0.0722 * b);
+                v = ((v / 255 - 0.5) * 1.4 + 0.5) * 255;
+                v = Math.min(255, Math.max(0, v));
+                data[i] = v; data[i+1] = v; data[i+2] = v;   
+            }
+            tempCtx.putImageData(imgData, 0, 0);
+            
+            const cleanDataUrl = tempCanvas.toDataURL('image/png');
+            capturedImg.src = cleanDataUrl;
+            updateTimestamp();
+
+            // Clear old contents entirely
+            qrCodeBox.innerHTML = ""; 
+
+            // Link protection setup rule
+            let localDataLink = "https://exsist-booth.local"; 
+            if (window.location.origin && window.location.origin.startsWith('http')) {
+                localDataLink = window.location.origin + window.location.pathname + "?view=" + encodeURIComponent(cleanDataUrl);
+            }
+
+            // Draw offline canvas QR Code smoothly
+            try {
+                const qrCanvas = document.createElement('canvas');
+                new QRious({
+                    element: qrCanvas,
+                    value: localDataLink,
+                    size: 150,
+                    background: '#FFFFFF',
+                    foreground: '#121212',
+                    level: 'M'
+                });
+                qrCodeBox.appendChild(qrCanvas);
+                qrStatusText.innerText = "⚡ open camera app to download!";
+            } catch(qrError) {
+                console.error("QR Rendering issue:", qrError);
+                qrStatusText.innerText = "⚠️ QR issue.";
+            }
+
+            // Set final text notifications
+            printStatusText.innerText = "✨ photo processed! check the print counter.";
+            navigateTo('result-screen');
+        }
+
+        function checkIncomingViewerMode() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const imageHash = urlParams.get('view');
+            
+            if (imageHash) {
+                document.body.innerHTML = `
+                    <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100dvh; padding: 20px; box-sizing: border-box; text-align: center;">
+                        <h2 style="font-family: Arial, sans-serif; font-size: 1.5rem; margin-bottom: 15px; color: #121212; letter-spacing:-0.03em;">your ticket strip</h2>
+                        <img src="${decodeURIComponent(imageHash)}" style="max-width: 100%; max-height: 70dvh; border: 2px solid #121212; box-shadow: 10px 10px 0px #E0115F; border-radius: 12px;" />
+                        <p style="margin-top: 25px; font-family: Arial, sans-serif; color: #666; font-size: 0.95rem;">↑ tap and hold the picture to save to your camera roll! ↑</p>
+                    </div>
+                `;
+                return true;
+            }
+            return false;
+        }
+
+        if (!checkIncomingViewerMode()) {
+            // normal booth operational states continue
+        }
+
+        function resetBooth() {
+            photoTaken = false;
+            isBoothActive = false;
+            poseMatchStartTime = null;
+            
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+
+            if (streamActive) {
+                streamActive.getTracks().forEach(track => track.stop());
+                streamActive = null;
+                videoElement.srcObject = null;
+            }
+
+            window.history.replaceState({}, document.title, window.location.pathname);
+
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.fillStyle = "#121212";
+            canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+            pressureBox.style.display = "none";
+            pressureMeter.style.width = "0%";
+            feedbackDisplay.style.display = "none";
+            capturedImg.src = ""; 
+            qrCodeBox.innerHTML = "";
+            
+            printStatusText.innerText = "发送中... processing your ticket!";
+            navigateTo('home-screen');
+        }
+    </script>
+</body>
+</html>
